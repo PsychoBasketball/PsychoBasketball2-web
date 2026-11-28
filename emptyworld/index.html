@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en-us">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+  <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <!-- CACHE POLICY: never serve a stale index.html. Combined with WebGL dataCaching=OFF (no IndexedDB) and
+       the per-deploy ?v= cache-bust on the build URLs below, every NORMAL reload loads the fresh build —
+       no incognito, no hard refresh ever needed. -->
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <title>The Empty World · Psycho Basketball</title>
+  <style>
+    html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#05060a;
+                 -webkit-user-select:none; -moz-user-select:none; -ms-user-select:none; user-select:none; -webkit-touch-callout:none; }
+    #unity-container { position:fixed; inset:0; }
+    #unity-canvas { width:100%; height:100%; display:block; background:#05060a; touch-action:none; -webkit-user-select:none; user-select:none; }
+    #unity-canvas:focus { outline:none; }
+    /* THE ROTATE PROMPT (v279). A phone arriving from a Short is held upright; the game plays sideways. Only a coarse
+       pointer (a finger) in portrait sees this; it clears the moment the phone turns, no reload — the game keeps loading
+       and running underneath, and the prompt just blocks taps until the orientation is right. */
+    #pb-rotate { position:fixed; inset:0; z-index:20000; display:none; align-items:center; justify-content:center; text-align:center;
+                 background:#05060a; background-image:radial-gradient(ellipse 70% 55% at 50% 45%, rgba(56,110,190,0.28), rgba(5,6,10,0) 70%);
+                 color:#e9edf5; font-family:"Arial Narrow","Helvetica Neue",Arial,sans-serif; padding:24px; }
+    #pb-rotate .phone { width:46px; height:82px; border:3px solid #7fc0ff; border-radius:9px; margin:0 auto 26px; position:relative;
+                        animation:pb-turn 2.2s ease-in-out infinite; }
+    #pb-rotate .phone:after { content:""; position:absolute; left:50%; bottom:6px; width:14px; height:3px; margin-left:-7px; background:#7fc0ff; border-radius:2px; }
+    @keyframes pb-turn { 0%,25% { transform:rotate(0deg); } 55%,80% { transform:rotate(-90deg); } 100% { transform:rotate(0deg); } }
+    #pb-rotate .eyebrow { font:600 12px/1 Arial,Helvetica,sans-serif; letter-spacing:0.28em; color:#8fa3c7; text-transform:uppercase; margin-bottom:14px; }
+    #pb-rotate h1 { margin:0; font:900 clamp(34px,11vw,56px)/0.92 Impact,"Arial Narrow","Helvetica Neue",Arial,sans-serif; text-transform:uppercase; color:#fff;
+                    text-shadow:0 2px 0 #1a2438, 0 0 28px rgba(80,140,230,0.35); }
+    #pb-rotate .line { margin:22px 0 0; font:600 18px/1.35 Arial,Helvetica,sans-serif; color:#ffd85a; }
+    #pb-rotate .sub { margin:8px 0 0; font:14px/1.4 Arial,Helvetica,sans-serif; color:#a9b7d0; }
+    @media (prefers-reduced-motion: reduce) { #pb-rotate .phone { animation:none; transform:rotate(-90deg); } }
+    /* THE LOADING SCREEN (v276). The first thing anyone sees, for 10-40 seconds: the game's name, a bar that
+       tracks the real download, and one line that says what is happening. Court blue on night black, the
+       menu's yellow for the caret — the same tokens the game draws its own menu in, so the hand-off is quiet. */
+    #pb-load { position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:#05060a;
+               background-image:radial-gradient(ellipse 70% 55% at 50% 58%, rgba(56,110,190,0.28), rgba(5,6,10,0) 70%); }
+    #pb-load .in { width:min(520px, 86vw); text-align:center; color:#e9edf5; font-family:"Arial Narrow","Helvetica Neue",Arial,sans-serif; }
+    #pb-load .eyebrow { font:600 12px/1 Arial,Helvetica,sans-serif; letter-spacing:0.28em; color:#8fa3c7; text-transform:uppercase; margin-bottom:14px; }
+    #pb-load h1 { margin:0; font:900 clamp(40px,9vw,72px)/0.92 Impact,"Arial Narrow","Helvetica Neue",Arial,sans-serif; letter-spacing:0.01em; text-transform:uppercase; color:#ffffff;
+                  text-shadow:0 2px 0 #1a2438, 0 0 28px rgba(80,140,230,0.35); }
+    #pb-load .sub { margin:10px 0 30px; font:15px/1.4 Arial,Helvetica,sans-serif; color:#a9b7d0; }
+    #pb-load .track { position:relative; height:10px; background:#141a26; border:1px solid #2a3550; border-radius:5px; overflow:hidden; }
+    #pb-load .fill { position:absolute; left:0; top:0; bottom:0; width:0%; background:linear-gradient(90deg,#3a7bd5,#7fc0ff); transition:width .25s ease-out; }
+    #pb-load .fill.ready { background:linear-gradient(90deg,#e6b422,#ffd85a); }
+    #pb-load .row { display:flex; justify-content:space-between; margin-top:10px; font:13px/1 Arial,Helvetica,sans-serif; color:#8fa3c7; letter-spacing:0.06em; }
+    #pb-load .row b { color:#ffd85a; font-weight:700; font-variant-numeric:tabular-nums; }
+    #pb-load .hint { margin-top:34px; font:12px/1.5 Arial,Helvetica,sans-serif; color:#5f6f8c; }
+    #pb-load .foot { margin-top:26px; font:12px/1.5 Arial,Helvetica,sans-serif; color:#3f4a60; }
+    #pb-load .foot a, #pb-fail .foot a { color:#5f6f8c; text-decoration:none; border-bottom:1px solid #2a3550; }
+    /* WHEN IT CANNOT RUN (v283). WebGL missing, WebAssembly missing, out of memory, a crash in the engine: no Unity banner,
+       no browser dialog — one panel in the game's own clothes, with the reason in plain words and the one thing to try. */
+    #pb-fail { position:fixed; inset:0; z-index:30000; display:none; align-items:center; justify-content:center; text-align:center; background:#05060a;
+               background-image:radial-gradient(ellipse 70% 55% at 50% 45%, rgba(190,56,70,0.22), rgba(5,6,10,0) 70%); color:#e9edf5; padding:24px;
+               font-family:"Arial Narrow","Helvetica Neue",Arial,sans-serif; }
+    #pb-fail .in { width:min(560px, 88vw); }
+    #pb-fail .eyebrow { font:600 12px/1 Arial,Helvetica,sans-serif; letter-spacing:0.28em; color:#8fa3c7; text-transform:uppercase; margin-bottom:14px; }
+    #pb-fail h1 { margin:0; font:900 clamp(34px,9vw,64px)/0.92 Impact,"Arial Narrow","Helvetica Neue",Arial,sans-serif; text-transform:uppercase; color:#fff;
+                  text-shadow:0 2px 0 #1a2438, 0 0 28px rgba(230,80,100,0.30); }
+    #pb-fail .line { margin:22px 0 0; font:600 18px/1.35 Arial,Helvetica,sans-serif; color:#ffd85a; }
+    #pb-fail .sub { margin:10px auto 0; max-width:460px; font:14px/1.5 Arial,Helvetica,sans-serif; color:#a9b7d0; }
+    #pb-fail .detail { margin:18px auto 0; max-width:460px; font:11px/1.4 Menlo,Consolas,monospace; color:#5f6f8c; word-break:break-word; }
+    #pb-fail button { margin-top:26px; font:700 15px/1 Arial,Helvetica,sans-serif; letter-spacing:0.06em; text-transform:uppercase; color:#05060a; background:#ffd85a;
+                      border:0; border-radius:6px; padding:14px 26px; cursor:pointer; }
+    #pb-fail .foot { margin-top:28px; font:12px/1.5 Arial,Helvetica,sans-serif; color:#3f4a60; }
+    /* THE TOUR (the empty world): the guide, the day cards, the ship's buttons, the end card. Drawn by the page, told what by the game. */
+    #ew-hud { position:fixed; inset:0; pointer-events:none; z-index:9000; display:none; font-family:"Arial Narrow","Helvetica Neue",Arial,sans-serif; color:#e9edf5; }
+    #ew-top { position:absolute; left:max(10px, env(safe-area-inset-left)); top:max(10px, env(safe-area-inset-top)); display:flex; gap:10px; align-items:center; pointer-events:auto; }
+    #ew-progress { font:700 13px/1 Arial,Helvetica,sans-serif; letter-spacing:0.14em; color:#7ff2ff; background:rgba(5,8,14,0.72); padding:9px 11px; border-radius:6px; }
+    #ew-skip { font:700 13px/1 Arial,Helvetica,sans-serif; letter-spacing:0.1em; text-transform:uppercase; color:#e9edf5; background:rgba(5,8,14,0.72); border:1px solid #3c4a66; border-radius:6px; padding:9px 12px; cursor:pointer; }
+    #ew-arrow { position:absolute; width:0; height:0; display:none; }
+    #ew-arrow .tri { position:absolute; left:-22px; top:-22px; width:44px; height:44px; border-radius:50%; background:#22e6ff; box-shadow:0 0 18px rgba(34,230,255,0.75); }
+    #ew-arrow .tri svg { position:absolute; left:0; top:0; width:44px; height:44px; }
+    #ew-arrow .lab, #ew-on .lab { position:absolute; left:50%; transform:translateX(-50%); white-space:nowrap; font:700 13px/1.2 Arial,Helvetica,sans-serif; color:#05101a; background:#22e6ff; padding:4px 7px; border-radius:5px; }
+    #ew-arrow .lab { top:28px; }
+    #ew-on { position:absolute; display:none; }
+    #ew-on .lab { top:-34px; }
+    #ew-card { position:absolute; left:50%; top:calc(max(10px, env(safe-area-inset-top)) + 44px); transform:translateX(-50%); width:min(560px, calc(100vw - 230px)); min-width:260px; max-height:calc(100vh - 150px); overflow:auto;
+               background:rgba(6,10,18,0.93); border:2px solid #22e6ff; border-radius:12px; padding:14px 18px 12px; pointer-events:auto; cursor:pointer; display:none;
+               box-shadow:0 10px 34px rgba(0,0,0,0.5), 0 0 24px rgba(34,230,255,0.25); animation:ew-in .22s ease-out; }
+    @keyframes ew-in { from { transform:translateX(-50%) scale(0.86); opacity:0; } to { transform:translateX(-50%) scale(1); opacity:1; } }
+    #ew-card .day { font:900 clamp(26px,5vw,40px)/1 Impact,"Arial Narrow",Arial,sans-serif; color:#ff732e; letter-spacing:0.02em; }
+    #ew-card .row { margin-top:10px; padding-top:9px; border-top:1px solid #1e2a40; }
+    #ew-card .row:first-of-type { border-top:0; padding-top:0; }
+    #ew-card .cmt { font:600 clamp(15px,2.6vw,19px)/1.3 Arial,Helvetica,sans-serif; color:#fff; }
+    #ew-card .who { margin-top:5px; font:700 14px/1.2 Arial,Helvetica,sans-serif; color:#22e6ff; }
+    #ew-card .what { margin-top:3px; font:600 12px/1.2 Arial,Helvetica,sans-serif; color:#9fb0cc; letter-spacing:0.12em; text-transform:uppercase; }
+    #ew-card .hint { margin-top:10px; font:12px/1 Arial,Helvetica,sans-serif; color:#5f7090; }
+    #ew-choice { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); background:rgba(6,10,18,0.93); border:2px solid #ff732e; border-radius:12px; padding:16px 18px; text-align:center; pointer-events:auto; display:none; }
+    #ew-choice .t { font:900 22px/1 Impact,"Arial Narrow",Arial,sans-serif; letter-spacing:0.04em; margin-bottom:12px; }
+    #ew-choice button, #ew-end button, #ew-end a { font:700 16px/1 Arial,Helvetica,sans-serif; letter-spacing:0.1em; text-transform:uppercase; color:#05060a; background:#ff732e; border:0; border-radius:8px; padding:14px 20px; margin:5px; cursor:pointer; text-decoration:none; display:inline-block; }
+    #ew-choice button.no, #ew-end button.no { background:#1c2537; color:#e9edf5; }
+    #ew-end { position:absolute; inset:0; background:rgba(5,6,10,0.86); display:none; align-items:center; justify-content:center; text-align:center; pointer-events:auto; padding:18px; }
+    #ew-end h2 { margin:0; font:900 clamp(34px,8vw,64px)/0.95 Impact,"Arial Narrow",Arial,sans-serif; color:#fff; text-transform:uppercase; }
+    #ew-end .sub { margin:10px 0 18px; font:600 clamp(16px,3vw,22px)/1.3 Arial,Helvetica,sans-serif; color:#ffd85a; }
+    #ew-end a.yt { background:#ff3b30; color:#fff; } #ew-end a.ig { background:#d6249f; color:#fff; } #ew-end a.tt { background:#e9edf5; color:#05060a; }
+    #ew-fade { position:fixed; inset:0; background:#000; opacity:0; pointer-events:none; z-index:9600; transition:opacity .2s linear; }
+    #ew-flash { position:fixed; inset:0; background:#fff; opacity:0; pointer-events:none; z-index:9500; transition:opacity .15s linear; }
+    #unity-loading-bar { display:none; }
+    /* THE START SCREEN (the empty world): the loading screen becomes it — the bar while it loads, then one button */
+    #pb-load h1 .dot { color:#ff732e; }
+    #pb-start { display:none; margin:6px auto 0; font:700 18px/1 Arial,Helvetica,sans-serif; letter-spacing:0.12em; text-transform:uppercase; color:#05060a;
+                background:#ff732e; border:0; border-radius:8px; padding:16px 44px; cursor:pointer; box-shadow:0 6px 24px rgba(255,115,46,0.35); }
+    #pb-start:active { transform:translateY(1px); }
+    #pb-load .keys { margin-top:26px; font:13px/1.55 Arial,Helvetica,sans-serif; color:#a9b7d0; }
+    #pb-load .keys b { color:#e9edf5; font-weight:700; }
+    @media (max-height: 460px) { #pb-load .sub { margin:6px 0 16px; } #pb-load .keys { margin-top:14px; font-size:12px; } #pb-load .foot { margin-top:12px; } #pb-load h1 { font-size:40px; } }
+  </style>
+  <!-- THE HOOD PAGE (v283). No third-party script, no tracker, no sign-in, no external link but our own privacy and
+       terms pages: the portals (CrazyGames, Poki) block or reject every one of those inside the game frame, and the
+       hood never signs anyone in. The arcade keeps its own template (PsychoFit). -->
+  <meta name="description" content="The Empty World: 30 days, built by your comments. Walk round every build from the series. Free, in the browser.">
+  <link rel="icon" href="favicon.ico" sizes="48x48">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="icons/favicon-16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png">
+</head>
+<body>
+  <div id="unity-container">
+    <canvas id="unity-canvas" width="960" height="600" tabindex="-1"></canvas>
+    <div id="pb-load">
+      <div class="in">
+        <div class="eyebrow">Psycho Basketball</div>
+        <h1>The Empty World</h1>
+        <div class="sub">30 days, built by your comments</div>
+        <div id="pb-bar"><div class="track"><div class="fill" id="pb-fill"></div></div>
+        <div class="row"><span id="pb-stage">Connecting</span><b id="pb-pct">0%</b></div></div>
+        <button type="button" id="pb-start">Start</button>
+        <div class="keys"><b>Keyboard</b> WASD or arrows to walk &middot; Shift to run &middot; Space to jump &middot; click, then move the mouse to look<br>
+          <b>Touch</b> left thumb to walk &middot; drag the right side to look &middot; SPRINT and JUMP buttons</div>
+        <div class="hint" id="pb-hint">About 40 MB the first time; your browser keeps it for next time.</div>
+        <div class="foot"><a href="/privacy.html" target="_blank" rel="noopener">Privacy</a> &nbsp;&middot;&nbsp; <a href="/terms.html" target="_blank" rel="noopener">Terms</a></div>
+      </div>
+    </div>
+    <div id="pb-fail">
+      <div class="in">
+        <div class="eyebrow">Psycho Basketball</div>
+        <h1>The Empty World</h1>
+        <div class="line" id="pb-fail-line">This browser can't run the game</div>
+        <div class="sub" id="pb-fail-sub">It needs WebGL 2 and WebAssembly. The latest Chrome, Edge, Firefox or Safari has both.</div>
+        <div class="detail" id="pb-fail-detail"></div>
+        <button type="button" id="pb-fail-retry">Try again</button>
+        <div class="foot"><a href="/privacy.html" target="_blank" rel="noopener">Privacy</a> &nbsp;&middot;&nbsp; <a href="/terms.html" target="_blank" rel="noopener">Terms</a></div>
+      </div>
+    </div>
+    <div id="ew-hud">
+      <div id="ew-top"><div id="ew-progress"></div><button type="button" id="ew-skip">Skip tour</button></div>
+      <div id="ew-arrow"><div class="tri"><svg viewBox="0 0 44 44" aria-hidden="true"><path d="M22 8 L34 32 L22 26 L10 32 Z" fill="#05101a"/></svg></div><div class="lab"></div></div>
+      <div id="ew-on"><div class="lab"></div></div>
+      <div id="ew-card"></div>
+      <div id="ew-choice"><div class="t">WHERE TO?</div><div class="b"></div><button type="button" class="no" id="ew-choice-no">Not now</button></div>
+      <div id="ew-end"><div><h2>That's 30.</h2><div class="sub">Built by your comments.</div><div class="links"></div><div><button type="button" class="no" id="ew-end-go">Keep exploring</button></div></div></div>
+    </div>
+    <div id="ew-flash"></div>
+    <div id="ew-fade"></div>
+    <div id="unity-loading-bar" hidden></div>
+    <div id="pb-rotate">
+      <div>
+        <div class="phone"></div>
+        <div class="eyebrow">Psycho Basketball</div>
+        <h1>The Empty World</h1>
+        <div class="line">Turn your phone sideways</div>
+        <div class="sub">The world is walked in landscape. It keeps loading while you turn.</div>
+      </div>
+    </div>
+  </div>
+  <script>
+    var canvas = document.querySelector("#unity-canvas");
+
+    // THE FAILURE PATH (v283). Everything Unity would have put in a yellow/red banner or a browser dialog lands here:
+    // the loader's showBanner (WebGL / WebAssembly missing, a fetch that failed), createUnityInstance's rejection, and
+    // the runtime's errorHandler (an abort, out of memory, an uncaught exception). One panel, the game's own look, a
+    // reason a player can read, and a retry. Warnings that are not errors are logged and otherwise ignored — a
+    // banner over the game frame is exactly what the portals reject.
+    var pbFailShown = false;
+    function pbFail(line, sub, detail) {
+      var p = document.getElementById("pb-fail");
+      if (!pbFailShown) {
+        document.getElementById("pb-fail-line").textContent = line;
+        document.getElementById("pb-fail-sub").textContent = sub;
+        document.getElementById("pb-fail-detail").textContent = detail ? String(detail).slice(0, 240) : "";
+        pbFailShown = true;
+      }
+      var l = document.getElementById("pb-load"); if (l) l.style.display = "none";
+      p.style.display = "flex";
+      console.error("[Page] FAIL: " + line + " — " + (detail || ""));
+    }
+    function pbReasonFor(msg) {
+      var m = String(msg || "").toLowerCase();
+      // memory first: "Cannot allocate Wasm memory" is a memory problem that happens to mention wasm
+      if (m.indexOf("memory") >= 0 || m.indexOf("allocat") >= 0 || m.indexOf("oom") >= 0)
+        return ["The game ran out of memory", "Close other tabs and apps and try again. On a phone, a restart frees the most."];
+      if (m.indexOf("webgl") >= 0 || m.indexOf("graphics") >= 0)
+        return ["This browser can't run the game", "It needs WebGL 2. Turn on hardware acceleration, or use the latest Chrome, Edge, Firefox or Safari."];
+      if (m.indexOf("webassembly") >= 0 || m.indexOf("wasm") >= 0)
+        return ["This browser can't run the game", "It needs WebAssembly. The latest Chrome, Edge, Firefox or Safari has it."];
+      if (m.indexOf("fetch") >= 0 || m.indexOf("download") >= 0 || m.indexOf("network") >= 0 || m.indexOf("failed to load") >= 0)
+        return ["The game files didn't arrive", "Check the connection and try again."];
+      return ["Something went wrong", "The game stopped. Try again; if it keeps happening, another browser usually works."];
+    }
+    function unityShowBanner(msg, type) {
+      if (type !== "error") { console.warn("[Unity] " + msg); return; }
+      var r = pbReasonFor(msg); pbFail(r[0], r[1], msg);
+    }
+    document.getElementById("pb-fail-retry").addEventListener("click", function () { location.reload(); });
+    // a refused mouse capture (some browsers, some frames) is not an error: the next click on the game asks again
+    window.addEventListener("unhandledrejection", function (e) {
+      var r = e && e.reason; if (r && (r.name === "WrongDocumentError" || /pointer ?lock/i.test(String(r.message || r)))) { e.preventDefault(); console.warn("[Page] pointer lock refused"); }
+    });
+
+    var buildUrl = "Build";
+    // Per-deploy CACHE-BUST token: tools/deploy-web.sh replaces ew20261128135040 with a unique value every
+    // deploy, so the browser fetches FRESH build files and can never serve a stale .data/.wasm/.framework.
+    var cb = "?v=ew20261128135040";
+    var config = {
+      arguments: [],
+      dataUrl: buildUrl + "/WebGL-EmptyWorld.data" + cb,
+      frameworkUrl: buildUrl + "/WebGL-EmptyWorld.framework.js" + cb,
+      codeUrl: buildUrl + "/WebGL-EmptyWorld.wasm" + cb,
+      streamingAssetsUrl: "StreamingAssets",
+      // NOT THE PRODUCT'S NAME (v283). The product is "Psycho Basketball" in ProjectSettings. These two strings key the
+      // runtime's DOWNLOAD CACHE (UnityCache, "companyName_productName"), so they stay what every returning browser
+      // cached the data file under — change them and every player re-downloads 10 MB once. The SAVE path is not
+      // theirs: the runtime keys /idbfs/<md5> on the page's own URL (measured: md5("https://psychobasketball.com/hood")).
+      companyName: "DefaultCompany",
+      productName: "EmptyWorldWeb",
+      productVersion: "1.0.296",
+      showBanner: unityShowBanner,
+      // A crash in the engine (an abort, out of memory, an uncaught exception) comes here instead of a browser dialog.
+      errorHandler: function (message, filename, lineno) {
+        // a browser refusing (or ending) the mouse capture is not a crash: the next click asks again
+        if (/pointer ?lock|WrongDocumentError/i.test(String(message || ""))) { console.warn("[Page] pointer lock refused: " + message); return true; }
+        var r = pbReasonFor(message); pbFail(r[0], r[1], message + (filename ? " (" + filename + ":" + lineno + ")" : ""));
+        return true;    // handled: the runtime shows nothing of its own
+      },
+      // We size the WebGL render target OURSELVES (below). By default Unity matches it to the canvas DOM size
+      // x devicePixelRatio - that DPR multiply is what made the UI render tiny on Retina/high-DPI screens.
+      matchWebGLToCanvasSize: false,
+    };
+
+    // Scale the UI to a landscape design reference, "covering" it in BOTH width and height so fixed-pixel
+    // UI keeps ~desktop proportions on any aspect — including narrow/portrait PHONES, where a height-only
+    // cap left it oversized. We never multiply by devicePixelRatio (no Retina halving). MAX_UPSCALE caps how
+    // far small screens upscale: it stops the UI over-shrinking, so on a phone the menus/HUD/text land at a
+    // balanced size (not oversized), menu buttons stay tappable, and the menus keep enough vertical room.
+    // Desktop (>=16:9) is unchanged from the previous REF=900 behaviour. Resize- and mobile-friendly.
+    var REF_W = 1600, REF_H = 900;   // desktop looks right at this render buffer
+    var MAX_UPSCALE = 1.5;           // phone balance knob: LOWER = bigger phone UI, HIGHER = smaller
+    function resizeCanvas() {
+      var w = window.innerWidth, h = window.innerHeight;
+      canvas.style.width  = w + "px";
+      canvas.style.height = h + "px";
+      var scale = Math.max(REF_W / w, REF_H / h);     // cover the design area in both dimensions
+      if (scale > MAX_UPSCALE) scale = MAX_UPSCALE;   // don't over-shrink the UI on small/portrait phones
+      canvas.width  = Math.max(1, Math.round(w * scale));
+      canvas.height = Math.max(1, Math.round(h * scale));
+    }
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+
+    // PORTRAIT IS A PROMPT, LANDSCAPE IS THE GAME (v279). Coarse pointer = a finger; a desktop with a tall window never sees
+    // this. Evaluated live on resize and orientationchange, so turning the phone clears it without a reload.
+    var pbRotate = document.getElementById("pb-rotate");
+    function pbIsCoarse() { try { return window.matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 1; } catch (e) { return navigator.maxTouchPoints > 1; } }
+    function pbUpdateRotate() {
+      var portrait = window.innerHeight > window.innerWidth;
+      var show = pbIsCoarse() && portrait;
+      if ((pbRotate.style.display === "flex") !== show) console.log("[Page] rotate prompt " + (show ? "ON (portrait, touch)" : "off"));
+      pbRotate.style.display = show ? "flex" : "none";
+    }
+    window.addEventListener("resize", pbUpdateRotate);
+    window.addEventListener("orientationchange", function () { setTimeout(pbUpdateRotate, 60); });
+    pbUpdateRotate();
+
+    // NO SIGN-IN ON THIS PAGE (v283). The Google / Telegram / Discord bridges live in the arcade template; the hood
+    // never calls them, and the .jslib fails cleanly when window.PBGoogleSignIn is not a function.
+
+    // Boot the Unity build (loader.js -> createUnityInstance). Called only AFTER the freshness gate below.
+    // THE BAR MEANS SOMETHING: Unity's progress runs 0 -> 0.9 while the files download and lands on 1.0 only when the
+    // engine has started, so 0-90% is the download and the last stretch is the start-up. The stage line says which.
+    var pbLoad = document.getElementById("pb-load"), pbFill = document.getElementById("pb-fill"),
+        pbStage = document.getElementById("pb-stage"), pbPct = document.getElementById("pb-pct"), pbHint = document.getElementById("pb-hint");
+    function pbSetProgress(p) {
+      var pct = Math.max(0, Math.min(100, Math.round(p * 100)));
+      pbFill.style.width = pct + "%"; pbPct.textContent = pct + "%";
+      if (p < 0.02)       pbStage.textContent = "Connecting";
+      else if (p < 0.9)   pbStage.textContent = "Downloading the world";
+      else if (p < 1)     { pbStage.textContent = "Starting the engine"; pbFill.classList.add("ready"); }
+      else                { pbStage.textContent = "Building the world"; pbFill.classList.add("ready"); }
+    }
+    // THE WORLD IS READY when the game says so (HoodEmptyWeb -> EmptyWeb.jslib): the player stands on the court. Then START.
+    var pbStartBtn = document.getElementById("pb-start");
+    function pbWhenWorld() {
+      function show() { document.getElementById("pb-bar").style.display = "none"; pbStartBtn.style.display = "inline-block"; console.log("[Page] world ready, START shown"); }
+      if (window.emptyWebReady) show(); else window.onEmptyWebReady = show;
+    }
+    pbStartBtn.addEventListener("click", function () {
+      pbLoad.style.display = "none";
+      EW.start();
+      try { window.__unityInstance.SendMessage("HoodEmptyWeb", "Begin", ""); } catch (e) { console.warn(e); }
+      canvas.focus();
+      console.log("[Page] START");
+    });
+    // ── THE TOUR'S PAGE SIDE ─────────────────────────────────────────────────────────────────────────────
+    // THE END CARD'S LINKS. Fill in the three channel addresses; a button with no address is not shown.
+    var EW_LINKS = {
+      youtube:   "https://www.youtube.com/channel/UCKC5knCKK02dRf8OZNhN-9A",
+      instagram: "https://www.instagram.com/psychobasketballgame/",
+      tiktok:    "https://www.tiktok.com/@psychobasketballgame"
+    };
+    window.EW = (function () {
+      var hud = document.getElementById("ew-hud"), arrow = document.getElementById("ew-arrow"), on = document.getElementById("ew-on"),
+          card = document.getElementById("ew-card"), choice = document.getElementById("ew-choice"), end = document.getElementById("ew-end"),
+          flashEl = document.getElementById("ew-flash"), prog = document.getElementById("ew-progress"), skip = document.getElementById("ew-skip");
+      var label = "", started = false;
+      function send(m, a) { try { window.__unityInstance.SendMessage("HoodEmptyTour", m, a || ""); } catch (e) { console.warn(e); } }
+      function free() { try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) {} }
+      function focus() { try { canvas.focus(); } catch (e) {} }
+      function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+      skip.addEventListener("click", function () { send("Skip"); focus(); });
+      card.addEventListener("click", function () { send("Dismiss"); focus(); });
+      document.getElementById("ew-choice-no").addEventListener("click", function () { choice.style.display = "none"; focus(); });
+      document.getElementById("ew-end-go").addEventListener("click", function () { end.style.display = "none"; focus(); });
+      return {
+        start: function () { started = true; hud.style.display = "block"; },
+        tour: function (run) { document.getElementById("ew-top").style.display = run ? "flex" : "none"; },
+        progress: function (s) { prog.textContent = s; },
+        guideLabel: function (s) { label = s; },
+        guide: function (mode, x, y, ang, dist) {
+          if (!started || mode === 0) { if (arrow.style.display !== "none") arrow.style.display = "none"; if (on.style.display !== "none") on.style.display = "none"; return; }
+          var W = window.innerWidth, H = window.innerHeight, t = label + " · " + dist + " m";
+          if (mode === 1) { arrow.style.display = "none"; on.style.display = "block"; on.style.left = (x * W) + "px"; on.style.top = (y * H) + "px"; on.firstChild.textContent = t; }
+          else { on.style.display = "none"; arrow.style.display = "block"; arrow.style.left = (x * W) + "px"; arrow.style.top = (y * H) + "px";
+                 arrow.firstChild.style.transform = "rotate(" + ang + "deg)"; arrow.lastChild.textContent = t; }
+        },
+        card: function (json) {
+          var d = JSON.parse(json); card.innerHTML = "";        // the mouse stays captured: a card is read, not clicked (walk on to close it)
+          card.appendChild(el("div", "day", "DAY " + d.day));
+          // one block per comment: a comment that asked for several builds is shown once, its builds named under it
+          var groups = [];
+          d.rows.forEach(function (r) {
+            var g = groups.length ? groups[groups.length - 1] : null;
+            if (g && g.comment === r.comment && g.handle === r.handle) g.names.push(r.name); else groups.push({ comment: r.comment, handle: r.handle, names: [r.name] });
+          });
+          groups.forEach(function (g) {
+            var row = el("div", "row");
+            if (g.comment) row.appendChild(el("div", "cmt", "\u201C" + g.comment + "\u201D"));
+            if (g.handle) row.appendChild(el("div", "who", g.handle));
+            row.appendChild(el("div", "what", g.names.join("  \u00B7  ")));
+            card.appendChild(row);
+          });
+          card.appendChild(el("div", "hint", (window.matchMedia && matchMedia("(pointer: coarse)").matches) ? "Tap to close, or walk on" : "Walk on to close (or press Esc and click)"));
+          card.style.display = "block"; card.style.animation = "none"; void card.offsetWidth; card.style.animation = "";
+          console.log("[Page] card: day " + d.day);
+        },
+        cardHide: function () { card.style.display = "none"; },
+        choice: function (json) {
+          var d = JSON.parse(json), b = choice.querySelector(".b"); b.innerHTML = ""; free();
+          d.options.forEach(function (o, i) {
+            var btn = el("button", "", o.label); btn.type = "button";
+            btn.addEventListener("click", function () { choice.style.display = "none"; send("Fly", o.id); focus(); });
+            b.appendChild(btn);
+          });
+          choice.style.display = "block"; console.log("[Page] ship: choice " + d.options.map(function (o) { return o.id; }).join(","));
+        },
+        choiceHide: function () { choice.style.display = "none"; },
+        end: function () {
+          var box = end.querySelector(".links"); box.innerHTML = ""; free();
+          [["youtube", "YouTube", "yt"], ["instagram", "Instagram", "ig"], ["tiktok", "TikTok", "tt"]].forEach(function (k) {
+            if (!EW_LINKS[k[0]]) return;
+            var a = el("a", k[2], k[1]); a.href = EW_LINKS[k[0]]; a.target = "_blank"; a.rel = "noopener"; box.appendChild(a);
+          });
+          end.style.display = "flex"; console.log("[Page] end card");
+        },
+        flash: function (a) { flashEl.style.opacity = a; },
+        fade: function (a) { document.getElementById("ew-fade").style.opacity = a; }
+      };
+    })();
+    window.addEventListener("keydown", function (e) {
+      var ch = document.getElementById("ew-choice");
+      if (ch.style.display === "block" && (e.key === "1" || e.key === "2")) { var bs = ch.querySelectorAll(".b button"); var b = bs[+e.key - 1]; if (b) b.click(); }
+    });
+
+    function pbBootUnity() {
+      pbLoad.style.display = "flex";
+      var t0 = Date.now();
+      var script = document.createElement("script");
+      script.src = buildUrl + "/WebGL-EmptyWorld.loader.js" + cb;
+      script.onload = function () {
+        createUnityInstance(canvas, config, function (progress) { pbSetProgress(progress); })
+        .then(function (unityInstance) {
+          window.__unityInstance = unityInstance;   // the dev bridge and the harness drivers SendMessage through this
+          pbSetProgress(1);
+          console.log("[Load] engine started " + ((Date.now() - t0) / 1000).toFixed(1) + "s after the loader");
+          resizeCanvas();
+          pbWhenWorld();
+        }).catch(function (message) {
+          var r = pbReasonFor(message); pbFail(r[0], r[1], message);
+        });
+      };
+      script.onerror = function () { pbFail("The game files didn't arrive", "Check the connection and try again.", "loader.js failed to load"); };
+      document.body.appendChild(script);
+    }
+
+    // ── SELF-VERSIONING GATE: guarantee a NORMAL reload always runs the CURRENT build ────────────────────
+    // The real staleness risk is THIS FILE: browsers IGNORE the <meta> cache tags above and honour GitHub
+    // Pages' max-age on index.html, and the ?v= token is baked INSIDE index.html — so a cached entry file
+    // keeps loading an old build forever (no hard-refresh, no incognito should be needed, but a stuck cache
+    // defeats the asset cache-bust). Fix: before booting, fetch version.txt with {cache:'no-store'} (always
+    // hits the network, bypassing every cache via a unique ts= query). If it doesn't match THIS file's baked
+    // token, this index is stale -> reload with a cache-busting query on the PAGE URL so the browser must
+    // refetch a fresh index. Guarded to reload at most ONCE (?fresh=), so a lagging CDN edge can't loop.
+    (function pbFreshnessGate() {
+      var BAKED = "ew20261128135040";
+      console.log("[Build] index.html token=" + BAKED + " loaded");   // provable freshness at page load, no network needed
+      var already = null;
+      try { already = new URLSearchParams(location.search).get("fresh"); } catch (e) {}
+      var booted = false;
+      function bootOnce() { if (!booted) { booted = true; pbBootUnity(); } }
+      var grace = setTimeout(bootOnce, 2500);   // never hang the game if version.txt is slow/unreachable
+      fetch("version.txt?ts=" + Date.now(), { cache: "no-store" })
+        .then(function (r) { return r.ok ? r.text() : ""; })
+        .then(function (latest) {
+          latest = (latest || "").trim();
+          clearTimeout(grace);
+          if (latest && latest !== BAKED && already !== latest) {
+            location.replace(location.pathname + "?fresh=" + encodeURIComponent(latest));   // stale -> self-correct
+          } else {
+            bootOnce();   // fresh (or CDN still lagging after one retry -> accept and boot, no loop)
+          }
+        })
+        .catch(function () { clearTimeout(grace); bootOnce(); });
+    })();
+  </script>
+</body>
+</html>
